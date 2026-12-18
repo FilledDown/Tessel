@@ -1,4 +1,4 @@
-import { AIR, STONE } from './blocks.js';
+import { AIR, STONE, LOG, OPAQUE } from './blocks.js';
 import { CHUNK, WORLD_H } from './gen.js';
 
 const COLS = WORLD_H / CHUNK; // chunks per column
@@ -69,7 +69,7 @@ export class World {
       const job = this.urgent.shift() || this.nextGen();
       if (!job) return;
       w.busy = true;
-      w.postMessage(job, job.padded ? [job.padded.buffer] : []);
+      w.postMessage(job, job.padded ? [job.padded.buffer, job.top.buffer] : []);
     }
   }
 
@@ -139,8 +139,15 @@ export class World {
     const ox = c.cx * CHUNK - 1, oy = c.cy * CHUNK - 1, oz = c.cz * CHUNK - 1;
     let i = 0;
     for (let y = 0; y < P; y++) for (let z = 0; z < P; z++) for (let x = 0; x < P; x++) padded[i++] = this.getBlock(ox + x, oy + y, oz + z);
+    const top = new Int16Array(P * P);
+    for (let z = 0; z < P; z++) for (let x = 0; x < P; x++) {
+      let y = WORLD_H - 1;
+      // trunks don't count as a roof, same as the worker's height-based guess for fresh chunks
+      for (let b = this.getBlock(ox + x, y, oz + z); y > 0 && (!OPAQUE[b] || b === LOG); b = this.getBlock(ox + x, y, oz + z)) y--;
+      top[z * P + x] = y;
+    }
     c.state = 'working';
-    this.urgent.push({ id: ++this.jobId, key: c.key, padded });
+    this.urgent.push({ id: ++this.jobId, key: c.key, cx: c.cx, cy: c.cy, cz: c.cz, seed: this.seed, padded, top });
     this.pump();
   }
 

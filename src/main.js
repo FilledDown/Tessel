@@ -5,6 +5,7 @@ import { makeTerrain, SEA, CHUNK } from './gen.js';
 import { AIR, WATER, GRASS, DIRT, STONE, PLANKS, LOG, LEAVES, GLASS, SAND, SNOW, NAMES, FACE_LAYER } from './blocks.js';
 import { perspective, multiply, fpsView } from './math.js';
 import { layerToCanvas } from './atlas.js';
+import { loadEdits, saveEditsSoon, forget } from './save.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('gl');
@@ -17,6 +18,8 @@ const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed')) || ((Math.random() * 1e9) | 0);
 const terrain = makeTerrain(seed);
 const world = new World(seed, renderer);
+world.edits = await loadEdits(seed);
+$('reset').addEventListener('click', async (e) => { e.preventDefault(); await forget(seed); location.reload(); });
 const touch = matchMedia('(pointer: coarse)').matches;
 let radius = Number(params.get('r')) || (touch ? 5 : 8);
 $('seed').textContent = seed;
@@ -83,19 +86,24 @@ addEventListener('mousemove', (e) => {
 });
 addEventListener('mousedown', (e) => {
   if (!locked || !target) return;
-  if (e.button === 0) world.setBlock(target.x, target.y, target.z, AIR);
+  let changed = false;
+  if (e.button === 0) changed = world.setBlock(target.x, target.y, target.z, AIR);
   if (e.button === 2) {
     const x = target.x + target.normal[0], y = target.y + target.normal[1], z = target.z + target.normal[2];
     const there = world.getBlock(x, y, z);
-    if ((there === AIR || there === WATER) && !player.overlaps(x, y, z)) world.setBlock(x, y, z, HOTBAR[slot]);
+    if ((there === AIR || there === WATER) && !player.overlaps(x, y, z)) changed = world.setBlock(x, y, z, HOTBAR[slot]);
   }
+  if (changed) saveEditsSoon(seed, world.edits);
 });
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('wheel', (e) => { if (locked) pick(slot + Math.sign(e.deltaY)); }, { passive: true });
 
 /* loop */
 const proj = new Float32Array(16), view = new Float32Array(16), viewProj = new Float32Array(16);
-let last = performance.now(), lastDebug = 0, orbit = 0.6, fps = 60;
+let last = performance.now(), lastDebug = 0, orbit = 0.6, fps = 60, clock = 0;
+let tod = 0.32; // time of day, 0..1, 0.25 is sunrise-ish and 0.5 is noon
+const DAY_SECONDS = 600;
+const mix3 = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 function frame(now) {
   requestAnimationFrame(frame);
@@ -125,9 +133,18 @@ function frame(now) {
   multiply(viewProj, proj, view);
 
   target = locked ? raycast(world, eye, player.forward(), 7) : null;
+
+  // day/night. hold T to fast forward
+  clock += dt;
+  tod = (tod + (dt / DAY_SECONDS) * (keys.has('KeyT') ? 40 : 1)) % 1;
+  const sun = Math.sin((tod - 0.25) * Math.PI * 2);           // -1 midnight, 1 noon
+  const day = Math.min(1, Math.max(0, sun * 2.2 + 0.35));
+  const dusk = Math.max(0, 1 - Math.abs(sun) * 4) * 0.55;     // warm band around sunrise and sunset
   const under = world.getBlock(Math.floor(eye[0]), Math.floor(eye[1]), Math.floor(eye[2])) === WATER;
-  const sky = under ? [0.1, 0.24, 0.42] : [0.63, 0.78, 0.92];
-  renderer.draw(viewProj, eye, sky, under ? 0.07 : 1.55 / (radius * CHUNK), target);
+  let sky = mix3([0.03, 0.05, 0.11], [0.63, 0.78, 0.92], day);
+  sky = mix3(sky, [0.93, 0.56, 0.36], dusk * day + dusk * 0.4);
+  if (under) sky = mix3([0.02, 0.06, 0.12], [0.1, 0.24, 0.42], day);
+  renderer.draw(viewProj, eye, sky, under ? 0.07 : 1.55 / (radius * CHUNK), target, 0.16 + 0.84 * day, clock);
 
   if (showDebug && now - lastDebug > 200) { lastDebug = now; debug(eye); }
 }
@@ -144,7 +161,7 @@ function debug(eye) {
     `chunk ${Math.floor(p[0] / CHUNK)} ${Math.floor(p[1] / CHUNK)} ${Math.floor(p[2] / CHUNK)}  facing ${facing}  ${state}`,
     `chunks ${world.chunks.size} loaded  ${s.drawn} in view  radius ${radius}`,
     `workers ${world.workers.length}  pending ${world.pending}  gen ${avg(t.gen)} ms  mesh ${avg(t.mesh)} ms`,
-    `gpu buffers ${(renderer.bytes / 1048576).toFixed(1)} MB`,
+    `gpu buffers ${(renderer.bytes / 1048576).toFixed(1)} MB  time ${String(Math.floor(tod * 24)).padStart(2, '0')}:${String(Math.floor((tod * 1440) % 60)).padStart(2, '0')}`,
     target ? `looking at ${NAMES[target.block]}  ${target.x} ${target.y} ${target.z}` : '',
   ].join('\n');
 }

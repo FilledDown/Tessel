@@ -9,6 +9,8 @@ uniform mat4 u_viewProj;
 uniform vec3 u_origin;
 uniform vec3 u_eye;
 uniform uint u_waterLayer;
+uniform float u_time;
+uniform float u_daylight;
 out vec3 v_uv;
 out float v_shade;
 out float v_dist;
@@ -21,9 +23,15 @@ void main() {
   vec3 p = vec3(float(a & 63u), float((a >> 6u) & 63u), float((a >> 12u) & 63u)) + u_origin;
   uint face = (a >> 18u) & 7u;
   uint layer = b & 255u;
-  if (layer == u_waterLayer && face == 2u) p.y -= 0.12; // sit the water surface a little lower
   v_uv = vec3(float((b >> 8u) & 63u), -float((b >> 14u) & 63u), float(layer));
-  v_shade = FACE[int(face)] * AO[int((a >> 21u) & 3u)];
+  if (layer == u_waterLayer) {
+    // sit the surface a little low and let it breathe, and drift the texture so it reads as moving
+    if (face == 2u) p.y -= 0.14 + 0.05 * sin(u_time * 1.6 + p.x * 0.8 + p.z * 0.55);
+    v_uv.xy += vec2(u_time * 0.12, u_time * 0.05);
+  }
+  float sky = float((a >> 23u) & 15u) / 15.0;
+  float light = 0.05 + 0.95 * pow(sky, 1.6) * u_daylight; // caves stay near black even at noon
+  v_shade = FACE[int(face)] * AO[int((a >> 21u) & 3u)] * light;
   v_dist = distance(p, u_eye);
   gl_Position = u_viewProj * vec4(p, 1.0);
 }`;
@@ -157,7 +165,7 @@ export class Renderer {
     this.meshes.delete(key);
   }
 
-  draw(viewProj, eye, sky, fogDensity, outline) {
+  draw(viewProj, eye, sky, fogDensity, outline, daylight = 1, time = 0) {
     const gl = this.gl, { u } = this.chunk;
     gl.clearColor(sky[0], sky[1], sky[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -179,6 +187,8 @@ export class Renderer {
     gl.uniform3fv(u.u_fogColor, sky);
     gl.uniform1f(u.u_fogDensity, fogDensity);
     gl.uniform1ui(u.u_waterLayer, WATER_LAYER);
+    gl.uniform1f(u.u_daylight, daylight);
+    gl.uniform1f(u.u_time, time);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
     gl.uniform1i(u.u_tex, 0);

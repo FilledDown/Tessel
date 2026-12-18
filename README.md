@@ -1,6 +1,6 @@
 # tessel
 
-A voxel engine that runs in the browser, written from scratch on WebGL2. No libraries, no build step, about 1,200 lines.
+A voxel engine that runs in the browser, written from scratch on WebGL2. No libraries, no build step, about 1,300 lines.
 
 **[Play it](https://filleddown.github.io/tessel/)** (needs a keyboard and mouse)
 
@@ -12,7 +12,9 @@ A voxel engine that runs in the browser, written from scratch on WebGL2. No libr
 
 **Greedy meshing with baked ambient occlusion.** Faces merge into the biggest rectangles that share a block type *and* all four corner AO values. Merging on block type alone smears one corner's shadow across the whole quad. Each quad also picks which diagonal to split on by comparing the AO sums, otherwise the shading creases.
 
-**8 bytes per vertex.** Position, face, AO, texture layer and tiling UVs are packed into two `uint32`s and unpacked in the vertex shader. UVs are in block units and the texture array repeats, so a 12×5 quad tiles its texture 12×5 times instead of stretching it.
+**Sky light and a day/night cycle.** Every face gets a 0 to 15 sky value from how far it sits under the highest opaque block in its column, so caves fall off to black a few blocks in while an open shaft stays lit. It isn't a full flood fill: it's one height per column, built from the height function for fresh chunks and from a real scan of the blocks when you edit (trunks don't count as a roof). The shader scales it by the time of day, and the sky fades through dusk colours into night. Hold T to fast forward.
+
+**8 bytes per vertex.** Position, face, AO, sky light, texture layer and tiling UVs are packed into two `uint32`s and unpacked in the vertex shader. UVs are in block units and the texture array repeats, so a 12×5 quad tiles its texture 12×5 times instead of stretching it.
 
 **Deterministic terrain.** The world is a pure function of the seed and coordinates:
 - domain-warped fBm for rolling hills, with a masked ridge noise on top for mountains
@@ -24,7 +26,9 @@ Since any box of the world can be evaluated on its own, a worker generates the 1
 
 **Rendering.** One texture array of 16×16 layers that are painted in code at startup (no image files). Per-chunk frustum culling with the planes pulled straight out of the view-projection matrix. Opaque pass front to back for early-z, then water back to front with blending and no depth writes. Exponential-squared fog that switches colour underwater.
 
-**Editing.** Picking walks the voxel grid with Amanatides & Woo's DDA. Breaking or placing a block remeshes its chunk plus every neighbour whose AO could change, which is up to 8 chunks at a corner. If a chunk is mid-job when you edit it, it gets flagged and remeshed again when the job comes back. Edits are stored per chunk, so they survive the chunk unloading and loading back in.
+**Editing.** Picking walks the voxel grid with Amanatides & Woo's DDA. Breaking or placing a block remeshes its chunk plus every neighbour whose AO could change, which is up to 8 chunks at a corner. If a chunk is mid-job when you edit it, it gets flagged and remeshed again when the job comes back. Edits are stored per chunk, so they survive the chunk unloading and loading back in, and they're written to IndexedDB (one record per seed, debounced) so they survive a reload too.
+
+**Water.** Its own translucent pass, with the surface bobbing in the vertex shader and the texture drifting.
 
 **Player.** AABB collision resolved one axis at a time, with substeps so a fast fall can't tunnel through a one-block floor. Sprinting, swimming and flying.
 
@@ -67,12 +71,12 @@ then open http://localhost:8000. `?seed=123` picks a world, `?r=12` sets the vie
 | `src/renderer.js` | WebGL2 setup, shaders, culling, draw passes |
 | `src/atlas.js` | the procedural block textures |
 | `src/player.js` | movement, collision, DDA raycast |
-| `src/main.js` | input, camera, hotbar, debug overlay |
+| `src/main.js` | input, camera, hotbar, day/night, debug overlay |
+| `src/save.js` | edits in IndexedDB |
 
 ## Next
 
-- sky light propagation, so caves get dark instead of just AO
+- real light propagation (BFS) so light bleeds sideways into cave mouths, plus torches
 - LOD meshes for far chunks
-- saving edits to IndexedDB
 
 MIT licensed.

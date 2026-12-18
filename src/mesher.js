@@ -8,8 +8,12 @@ import { CHUNK } from './gen.js';
 // the merged quad would smear the corner shading across the whole rectangle.
 //
 // Vertex format, two uint32 per vertex:
-//   a: x 6 | y 6 | z 6 | face 3 | ao 2
+//   a: x 6 | y 6 | z 6 | face 3 | ao 2 | sky 4
 //   b: layer 8 | u 6 | v 6
+//
+// sky is 0..15: full above the highest opaque block in the column, then fading 2 levels per
+// block of depth, so caves go dark without a real flood fill. top[] is that height per column
+// of the padded box, (z+1)*S + (x+1).
 // u/v are in blocks, the texture array is set to REPEAT so a 7x3 quad tiles 7x3 times.
 
 const S = CHUNK + 2;
@@ -37,7 +41,7 @@ function grow(o) {
   const i = new Uint32Array(o.i.length * 2); i.set(o.i); o.i = i;
 }
 
-export function greedyMesh(P) {
+export function greedyMesh(P, top, oy) {
   const opaque = makeOut(), water = makeOut();
   const done = () => ({
     opaque: { verts: opaque.v.slice(0, opaque.quads * 8), idx: opaque.i.slice(0, opaque.quads * 6) },
@@ -72,7 +76,11 @@ export function greedyMesh(P) {
             const a = P[idx];
             if (a === AIR || !visible(a, P[idx + step])) { mask[n] = 0; continue; }
             const ao = a === WATER ? 0xff : aoFor(P, idx + step, su, sv);
-            mask[n] = a | (ao << 8);
+            q[d] += dir; // the air cell this face looks into decides how lit it is
+            const depth = top[(q[2] + 1) * S + (q[0] + 1)] - (oy + 1 + q[1]) + 1;
+            q[d] -= dir;
+            const sky = depth <= 0 ? 15 : Math.max(0, 15 - depth * 2);
+            mask[n] = a | (ao << 8) | (sky << 16);
           }
         }
 
@@ -88,7 +96,7 @@ export function greedyMesh(P) {
               for (let k = 0; k < w; k++) if (mask[n + k + h * CHUNK] !== m) break grow_h;
             }
 
-            const block = m & 0xff, ao = (m >> 8) & 0xff;
+            const block = m & 0xff, ao = (m >> 8) & 0xff, sky = (m >> 16) & 15;
             const o = block === WATER ? water : opaque;
             if ((o.quads + 1) * 8 > o.v.length || (o.quads + 1) * 6 > o.i.length) grow(o);
 
@@ -102,7 +110,7 @@ export function greedyMesh(P) {
               const py = x[1] + (u === 1 ? cu : v === 1 ? cv : 0);
               const pz = x[2] + (u === 2 ? cu : v === 2 ? cv : 0);
               const pc = [px, py, pz];
-              o.v[p++] = px | (py << 6) | (pz << 12) | (face << 18) | (((ao >> (c * 2)) & 3) << 21);
+              o.v[p++] = px | (py << 6) | (pz << 12) | (face << 18) | (((ao >> (c * 2)) & 3) << 21) | (sky << 23);
               o.v[p++] = layer | (pc[tu] << 8) | (pc[tv] << 14);
             }
 

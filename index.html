@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tessel</title>
+<meta name="description" content="A voxel engine written from scratch in WebGL2: worker-threaded terrain, greedy meshing with ambient occlusion, frustum culling and block editing.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='3' fill='%2364a648'/%3E%3Crect y='3' width='8' height='5' fill='%23865e3e'/%3E%3Crect x='2' y='3' width='1' height='1' fill='%2364a648'/%3E%3Crect x='5' y='3' width='1' height='2' fill='%2364a648'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="cross"></div>
+<pre id="debug"></pre>
+<div id="hotbar"></div>
+
+<div id="menu">
+  <div class="panel">
+    <h1>tessel</h1>
+    <p>A voxel engine written from scratch in WebGL2. Terrain is generated and meshed on worker threads while you walk.</p>
+    <button id="play">Click to play</button>
+    <table>
+      <tr><td>WASD</td><td>move</td><td>F</td><td>toggle flying</td></tr>
+      <tr><td>Space</td><td>jump / swim / up</td><td>1 - 9, wheel</td><td>pick a block</td></tr>
+      <tr><td>Shift</td><td>sprint / down</td><td>[ ]</td><td>view distance</td></tr>
+      <tr><td>Left click</td><td>break</td><td>F3</td><td>debug info</td></tr>
+      <tr><td>Right click</td><td>place</td><td>Esc</td><td>this menu</td></tr>
+    </table>
+    <p class="seed">seed <b id="seed"></b> · <a href="./">new world</a> · <a href="https://github.com/FilledDown/tessel">source</a></p>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

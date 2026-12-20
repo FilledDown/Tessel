@@ -54,20 +54,5 @@ python -m http.server
 
 then open http://localhost:8000. `?seed=123` picks a world and `?r=12` sets the view radius (3 to 16, or `[` and `]` in game).
 
-### files
-| file | |
-|---|---|
-| `src/gen.js` | terrain, caves, trees |
-| `src/noise.js` | seeded 2D/3D simplex and fBm |
-| `src/mesher.js` | greedy mesher and AO |
-| `src/worker.js` | worker entry: generate and/or mesh one chunk |
-| `src/world.js` | chunk map, job queue, edits, block get/set |
-| `src/renderer.js` | WebGL2 setup, shaders, culling, draw passes |
-| `src/atlas.js` | the procedural block textures |
-| `src/player.js` | movement, collision, DDA raycast |
-| `src/main.js` | input, camera, hotbar, day/night, debug overlay |
-| `src/save.js` | edits in IndexedDB |
-
-Next up is real light propagation so light bleeds sideways into cave mouths (and torches), and lower detail meshes for far chunks.
-
+Not really sure what to add, just a fun project
 MIT licensed.

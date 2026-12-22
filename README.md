@@ -2,7 +2,7 @@
 
 A voxel engine that runs in the browser, written from scratch on WebGL2. No libraries, no build step, about 1,300 lines.
 
-[Play it here](https://tessel-voxel.vercel.app/). You need a keyboard and mouse.
+(https://tessel-voxel.vercel.app/). You need a keyboard and mouse.
 
 ### what's in it
 Chunks are 32³, stacked 4 high, and they stream in on worker threads. A pool of module workers (cores minus one, capped at 6) generates and meshes them nearest first while you move, and the main thread only uploads finished buffers, so walking never hitches on generation.
